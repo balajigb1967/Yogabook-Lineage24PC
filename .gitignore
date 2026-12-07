@@ -16,6 +16,7 @@ work/ota_patch.tar.gz
 work/small/
 work/lineage-pc-gapps-*.iso
 work/system.img
+work/system.erofs.img
 work/mods-*.img
 work/kernel-7.4
 work/orig_grubx64.efi

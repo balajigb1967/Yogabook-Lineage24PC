@@ -443,10 +443,21 @@ mv "$ISO_ROOT/lineage/system.img" "$SYS_IMG"
 MOD_74_MB=$(du -sm "$WORK/modules_74_flat" | awk '{print $1}')
 MOD_618_MB=$(du -sm "$WORK/modules_618_flat" | awk '{print $1}')
 GROW_MB=$((MOD_74_MB + MOD_618_MB + 384))
-echo "Growing system.img by ${GROW_MB}M (7.4 modules: ${MOD_74_MB}M, 6.18 modules: ${MOD_618_MB}M)"
-truncate -s +"${GROW_MB}M" "$SYS_IMG"
-e2fsck -pf "$SYS_IMG" >/dev/null 2>&1 || true
-resize2fs "$SYS_IMG" >/dev/null
+
+SYS_IS_EROFS=0
+rm -f "$WORK/system.erofs.img"
+if python3 -c "import sys; f=open(sys.argv[1],'rb'); f.seek(1024); sys.exit(0 if f.read(4)==b'\xe2\xe1\xf5\xe0' else 1)" "$SYS_IMG"; then
+    SYS_IS_EROFS=1
+    EXT4_SIZE_MB=$((MOD_74_MB + MOD_618_MB + 6400))
+    echo "Detected EROFS base system.img; converting to ${EXT4_SIZE_MB}M ext4 (7.4 modules: ${MOD_74_MB}M, 6.18 modules: ${MOD_618_MB}M)"
+    mv "$SYS_IMG" "$WORK/system.erofs.img"
+    truncate -s "${EXT4_SIZE_MB}M" "$SYS_IMG"
+else
+    echo "Growing system.img by ${GROW_MB}M (7.4 modules: ${MOD_74_MB}M, 6.18 modules: ${MOD_618_MB}M)"
+    truncate -s +"${GROW_MB}M" "$SYS_IMG"
+    e2fsck -pf "$SYS_IMG" >/dev/null 2>&1 || true
+    resize2fs "$SYS_IMG" >/dev/null
+fi
 
 ADB_PUB="$WORK/adb_keys"
 ADB_KEY_SRC="${ADB_PUBKEY_FILE:-$HOME/.android/adbkey.pub}"
@@ -463,10 +474,18 @@ docker run --rm --privileged -v /dev:/dev \
     -v "$FW_SRC:/fwsrc:ro" \
     alpine sh -c '
     set -eu
-    apk add --no-cache e2fsprogs attr xz patchelf >/dev/null 2>&1
+    apk add --no-cache e2fsprogs attr xz patchelf erofs-utils >/dev/null 2>&1
     mkdir -p /mnt/sys
     trap "sync; umount /mnt/sys 2>/dev/null || true" EXIT
-    mount -t ext4 -o loop,rw /work/system.img /mnt/sys
+    if [ -f /work/system.erofs.img ]; then
+        mke2fs -t ext4 -F -q -m 0 -b 4096 -i 16384 -I 256 /work/system.img
+        mount -t ext4 -o loop,rw /work/system.img /mnt/sys
+        echo "Extracting EROFS system.img into ext4 (preserving SELinux xattrs)..."
+        fsck.erofs --extract=/mnt/sys --force --overwrite --preserve --xattrs /work/system.erofs.img
+        rm -f /work/system.erofs.img
+    else
+        mount -t ext4 -o loop,rw /work/system.img /mnt/sys
+    fi
 
     S=/mnt/sys/system
     V=$S/vendor
@@ -685,6 +704,13 @@ EOFPROPS
     umount /mnt/sys
 '
 e2fsck -fy "$SYS_IMG" >/dev/null 2>&1 || e2fsck -fy "$SYS_IMG"
+if [ "$SYS_IS_EROFS" = "1" ]; then
+    resize2fs -M "$SYS_IMG" >/dev/null
+    truncate -s +384M "$SYS_IMG"
+    e2fsck -pf "$SYS_IMG" >/dev/null 2>&1 || true
+    resize2fs "$SYS_IMG" >/dev/null
+    e2fsck -fy "$SYS_IMG" >/dev/null 2>&1 || e2fsck -fy "$SYS_IMG"
+fi
 mv "$SYS_IMG" "$ISO_ROOT/lineage/system.img"
 
 log "[5/7] Updating kernels (7.4 default + 6.18.21 + stock 7.2.15) and GRUB/rEFInd configs"
