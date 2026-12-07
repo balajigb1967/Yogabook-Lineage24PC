@@ -1,0 +1,31 @@
+# Built images and large temporary work trees (exceed GitHub 100 MB file limit)
+out/*.iso
+out/*.img
+!out/*.sha256
+
+work/iso_root/
+work/initrd_build/
+work/mods_618/
+work/mods_74_install/
+work/modules_618_flat/
+work/modules_74_flat/
+work/modules_flat/
+work/battery-touchpad-props-orig/
+work/ota_stage/
+work/ota_patch.tar.gz
+work/small/
+work/lineage-pc-gapps-*.iso
+work/system.img
+work/mods-*.img
+work/kernel-7.4
+work/orig_grubx64.efi
+work/orig_mmx64.efi
+work/adb_keys
+!work/bin/
+
+# Local directories and signing keys
+iso_extract/
+conversation_logs/
+src/telephony_overlays/rro_key.pem
+__pycache__/
+*.pyc

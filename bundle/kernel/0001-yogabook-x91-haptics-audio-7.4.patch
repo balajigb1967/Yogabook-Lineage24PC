@@ -1,0 +1,239 @@
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index f2bed2ddeb66..ef23b3d799a7 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -253,4 +253,5 @@ source "drivers/cdx/Kconfig"
+ 
+ source "drivers/resctrl/Kconfig"
+ 
++source "drivers/kernelsu/Kconfig"
+ endmenu
+diff --git a/drivers/Makefile b/drivers/Makefile
+index 0841ea851847..f081f5128f6c 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -198,3 +198,5 @@ obj-y				+= resctrl/
+ 
+ obj-$(CONFIG_DIBS)		+= dibs/
+ obj-$(CONFIG_S390)		+= s390/
++
++obj-$(CONFIG_KSU) += kernelsu/
+diff --git a/drivers/platform/x86/x86-android-tablets/lenovo.c b/drivers/platform/x86/x86-android-tablets/lenovo.c
+index 52d96ae89078..0553d912423c 100644
+--- a/drivers/platform/x86/x86-android-tablets/lenovo.c
++++ b/drivers/platform/x86/x86-android-tablets/lenovo.c
+@@ -107,6 +107,68 @@ static const struct software_node lenovo_yb1_x90_hideep_ts_node = {
+ 	.properties = lenovo_yb1_x90_hideep_ts_props,
+ };
+ 
++static const struct property_entry lenovo_yb1_x91_drv2604_0_props[] = {
++	PROPERTY_ENTRY_U32("mode", 0), /* DRV260X_LRA_MODE */
++	PROPERTY_ENTRY_U32("library-sel", 0), /* DRV260X_LIB_EMPTY */
++	PROPERTY_ENTRY_GPIO("enable-gpios", &cherryview_gpiochip_nodes[0], 79,
++			    GPIO_ACTIVE_HIGH),
++	{ }
++};
++
++static const struct property_entry lenovo_yb1_x91_drv2604_1_props[] = {
++	PROPERTY_ENTRY_U32("mode", 0), /* DRV260X_LRA_MODE */
++	PROPERTY_ENTRY_U32("library-sel", 0), /* DRV260X_LIB_EMPTY */
++	PROPERTY_ENTRY_GPIO("enable-gpios", &cherryview_gpiochip_nodes[1], 47,
++			    GPIO_ACTIVE_HIGH),
++	{ }
++};
++
++static const struct software_node lenovo_yb1_x91_drv2604_0_node = {
++	.properties = lenovo_yb1_x91_drv2604_0_props,
++};
++
++static const struct software_node lenovo_yb1_x91_drv2604_1_node = {
++	.properties = lenovo_yb1_x91_drv2604_1_props,
++};
++
++static const struct software_node lenovo_yb1_x91_rt5677_node;
++
++static const struct property_entry lenovo_yb1_x91_rt5677_props[] = {
++	/* GPIO2 drives the second speaker amp; GPIO4 drives headphones. */
++	PROPERTY_ENTRY_GPIO("speaker-enable2-gpios",
++			    &lenovo_yb1_x91_rt5677_node, 2, GPIO_ACTIVE_HIGH),
++	PROPERTY_ENTRY_GPIO("headphone-enable-gpios",
++			    &lenovo_yb1_x91_rt5677_node, 4, GPIO_ACTIVE_HIGH),
++	{ }
++};
++
++static const struct software_node lenovo_yb1_x91_rt5677_node = {
++	.name = "rt5677",
++	.properties = lenovo_yb1_x91_rt5677_props,
++};
++
++static const struct software_node *lenovo_yb1_x91_swnodes[] = {
++	&lenovo_yb1_x91_drv2604_0_node,
++	&lenovo_yb1_x91_drv2604_1_node,
++	&lenovo_yb1_x91_rt5677_node,
++	NULL
++};
++
++static const struct software_node * const lenovo_yb1_x91_drv2604_nodes[] = {
++	&lenovo_yb1_x91_drv2604_0_node,
++	&lenovo_yb1_x91_drv2604_1_node,
++};
++
++static const struct property_entry lenovo_yb1_ts3a227e_props[] = {
++	/* Value taken from the Lenovo Android kernel code drop. */
++	PROPERTY_ENTRY_U32("ti,micbias", 7),
++	{ }
++};
++
++static const struct software_node lenovo_yb1_ts3a227e_node = {
++	.properties = lenovo_yb1_ts3a227e_props,
++};
++
+ static const struct x86_i2c_client_info lenovo_yb1_x90_i2c_clients[] __initconst = {
+ 	{
+ 		/* BQ27542 fuel-gauge */
+@@ -262,7 +324,7 @@ const struct x86_dev_info lenovo_yogabook_x90_info __initconst = {
+ 	.init = lenovo_yb1_x90_init,
+ };
+ 
+-/* Lenovo Yoga Book X91F/L Windows tablet needs manual instantiation of the fuel-gauge client */
++/* Lenovo Yoga Book X91F/L Windows tablet needs extra platform descriptions. */
+ static const struct x86_i2c_client_info lenovo_yogabook_x91_i2c_clients[] __initconst = {
+ 	{
+ 		/* BQ27542 fuel-gauge */
+@@ -273,12 +335,136 @@ static const struct x86_i2c_client_info lenovo_yogabook_x91_i2c_clients[] __init
+ 			.swnode = &fg_bq25890_supply_node,
+ 		},
+ 		.adapter_path = "\\_SB_.PCI0.I2C1",
++	}, {
++		/* The jack-detection IC is described as a secondary RT5677 resource. */
++		.board_info = {
++			.type = "ts3a227e",
++			.addr = 0x3b,
++			.dev_name = "ts3a227e",
++			.swnode = &lenovo_yb1_ts3a227e_node,
++		},
++		.adapter_path = "\\_SB_.PCI0.I2C1",
++		.irq_data = {
++			.type = X86_ACPI_IRQ_TYPE_GPIOINT,
++			.chip = "INT33FF:00",
++			.index = 77,
++			.trigger = ACPI_EDGE_SENSITIVE,
++			.polarity = ACPI_ACTIVE_LOW,
++			.con_id = "ts3a227e_irq",
++		},
+ 	},
+ };
+ 
++#define YB1_X91_RT5677_DEVICE "i2c-10EC5677:00"
++#define YB1_X91_DRV2604_0_DEVICE "i2c-DRV2604:00"
++#define YB1_X91_DRV2604_1_DEVICE "i2c-DRV2604:01"
++
++static struct device *lenovo_yb1_x91_rt5677_dev;
++static struct device *lenovo_yb1_x91_drv2604_devs[2];
++
++static void lenovo_yb1_x91_add_audio_props(struct device *dev)
++{
++	struct device *codec_dev;
++	int ret;
++
++	codec_dev = bus_find_device_by_name(&i2c_bus_type, NULL,
++					    YB1_X91_RT5677_DEVICE);
++	if (!codec_dev) {
++		dev_warn(dev, "cannot find %s, audio will be unavailable\n",
++			 YB1_X91_RT5677_DEVICE);
++		return;
++	}
++
++	ret = device_add_software_node(codec_dev, &lenovo_yb1_x91_rt5677_node);
++	if (ret) {
++		put_device(codec_dev);
++		dev_warn(dev, "failed to add properties to %s: %d\n",
++			 YB1_X91_RT5677_DEVICE, ret);
++		return;
++	}
++
++	/* Ensure the codec GPIO provider is initialized with the new fwnode. */
++	ret = device_reprobe(codec_dev);
++	if (ret)
++		dev_warn(dev, "failed to reprobe %s: %d\n",
++			 YB1_X91_RT5677_DEVICE, ret);
++
++	lenovo_yb1_x91_rt5677_dev = codec_dev;
++}
++
++static void lenovo_yb1_x91_remove_audio_props(void)
++{
++	if (!lenovo_yb1_x91_rt5677_dev)
++		return;
++
++	device_remove_software_node(lenovo_yb1_x91_rt5677_dev);
++	put_device(lenovo_yb1_x91_rt5677_dev);
++	lenovo_yb1_x91_rt5677_dev = NULL;
++}
++
++static void lenovo_yb1_x91_add_haptics_props(struct device *dev, int index,
++					     const char *name)
++{
++	struct device *haptics_dev;
++	int ret;
++
++	haptics_dev = bus_find_device_by_name(&i2c_bus_type, NULL, name);
++	if (!haptics_dev) {
++		dev_warn(dev, "cannot find %s, haptics will be unavailable\n", name);
++		return;
++	}
++
++	ret = device_add_software_node(haptics_dev,
++				       lenovo_yb1_x91_drv2604_nodes[index]);
++	if (ret) {
++		put_device(haptics_dev);
++		dev_warn(dev, "failed to add properties to %s: %d\n", name, ret);
++		return;
++	}
++
++	/* Apply the properties if a built-in driver already attempted to probe. */
++	ret = device_reprobe(haptics_dev);
++	if (ret)
++		dev_warn(dev, "failed to reprobe %s: %d\n", name, ret);
++
++	lenovo_yb1_x91_drv2604_devs[index] = haptics_dev;
++}
++
++static void lenovo_yb1_x91_remove_haptics_props(int index)
++{
++	struct device *haptics_dev = lenovo_yb1_x91_drv2604_devs[index];
++
++	if (!haptics_dev)
++		return;
++
++	device_remove_software_node(haptics_dev);
++	put_device(haptics_dev);
++	lenovo_yb1_x91_drv2604_devs[index] = NULL;
++}
++
++static int __init lenovo_yb1_x91_init(struct device *dev)
++{
++	lenovo_yb1_x91_add_audio_props(dev);
++	lenovo_yb1_x91_add_haptics_props(dev, 0, YB1_X91_DRV2604_0_DEVICE);
++	lenovo_yb1_x91_add_haptics_props(dev, 1, YB1_X91_DRV2604_1_DEVICE);
++
++	return 0;
++}
++
++static void lenovo_yb1_x91_exit(void)
++{
++	lenovo_yb1_x91_remove_haptics_props(1);
++	lenovo_yb1_x91_remove_haptics_props(0);
++	lenovo_yb1_x91_remove_audio_props();
++}
++
+ const struct x86_dev_info lenovo_yogabook_x91_info __initconst = {
+ 	.i2c_client_info = lenovo_yogabook_x91_i2c_clients,
+ 	.i2c_client_count = ARRAY_SIZE(lenovo_yogabook_x91_i2c_clients),
++	.swnode_group = lenovo_yb1_x91_swnodes,
++	.gpiochip_type = X86_GPIOCHIP_CHERRYVIEW,
++	.init = lenovo_yb1_x91_init,
++	.exit = lenovo_yb1_x91_exit,
+ };
+ 
+ /* Lenovo Yoga Tablet 2 1050F/L's Android factory image has everything hardcoded */

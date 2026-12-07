@@ -1,0 +1,263 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Balaji <balaji@yogabook>
+Date: Wed, 11 Nov 2026 16:00:00 +0530
+Subject: [PATCH] media: atomisp: Add Yoga Book OVTI2740 and INT3477 sensor configs
+
+Configure AtomISP CSI2 bridge for the Lenovo Yoga Book YB1-X91 front
+OV2740 ("OVTI2740", 2 lanes, 288 MHz link frequency, 12x12 sensor crop
+padding) and rear OV8858 ("INT3477", 4 lanes, WV517S VCM), and support
+per-sensor CsiPaddingWidth/CsiPaddingHeight overrides cleanly.
+
+Backported from Yoga-Book-Linux-Kernel.
+---
+ drivers/staging/media/atomisp/pci/atomisp_cmd.c         | 12 +++++--
+ drivers/staging/media/atomisp/pci/atomisp_csi2.h        |  2 ++
+ drivers/staging/media/atomisp/pci/atomisp_csi2_bridge.c | 61 ++++++++++++++++++++
+ drivers/staging/media/atomisp/pci/atomisp_internal.h    |  3 ++
+ drivers/staging/media/atomisp/pci/atomisp_ioctl.c       | 22 +++++---
+ drivers/staging/media/atomisp/pci/atomisp_v4l2.c        | 10 +++++
+ 6 files changed, 108 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_cmd.c b/drivers/staging/media/atomisp/pci/atomisp_cmd.c
+--- a/drivers/staging/media/atomisp/pci/atomisp_cmd.c
++++ b/drivers/staging/media/atomisp/pci/atomisp_cmd.c
+@@ -3569,10 +3569,12 @@ void atomisp_get_padding(struct atomisp_device *isp, u32 width, u32 height,
+ 	u32 min_pad_w = ISP2400_MIN_PAD_W;
+ 	u32 min_pad_h = ISP2400_MIN_PAD_H;
+ 	struct v4l2_mbus_framefmt *sink;
++	u32 input_padding_w = input->padding_override ? input->padding_w : pad_w;
++	u32 input_padding_h = input->padding_override ? input->padding_h : pad_h;
+ 
+ 	if (!input->crop_support) {
+-		*padding_w = pad_w;
+-		*padding_h = pad_h;
++		*padding_w = input_padding_w;
++		*padding_h = input_padding_h;
+ 		return;
+ 	}
+ 
+@@ -3585,8 +3587,10 @@ void atomisp_get_padding(struct atomisp_device *isp, u32 width, u32 height,
+ 		native_rect.height /= 2;
+ 	}
+ 
+-	*padding_w = min_t(u32, (native_rect.width - width) & ~1, pad_w);
+-	*padding_h = min_t(u32, (native_rect.height - height) & ~1, pad_h);
++	*padding_w = min_t(u32, (native_rect.width - width) & ~1,
++			   input_padding_w);
++	*padding_h = min_t(u32, (native_rect.height - height) & ~1,
++			   input_padding_h);
+ 
+ 	/* The below minimum padding requirements are for BYT / ISP2400 only */
+ 	if (IS_ISP2401)
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_csi2.h b/drivers/staging/media/atomisp/pci/atomisp_csi2.h
+--- a/drivers/staging/media/atomisp/pci/atomisp_csi2.h
++++ b/drivers/staging/media/atomisp/pci/atomisp_csi2.h
+@@ -45,6 +45,8 @@ int atomisp_mipi_csi2_register_entities(struct atomisp_mipi_csi2_device *csi2,
+ 					struct v4l2_device *vdev);
+ int atomisp_csi2_bridge_init(struct atomisp_device *isp);
+ int atomisp_csi2_bridge_parse_firmware(struct atomisp_device *isp);
++bool atomisp_csi2_get_sensor_padding(struct device *dev, u32 *padding_w,
++				     u32 *padding_h);
+ 
+ void atomisp_csi2_configure(struct atomisp_sub_device *asd);
+ 
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_csi2_bridge.c b/drivers/staging/media/atomisp/pci/atomisp_csi2_bridge.c
+--- a/drivers/staging/media/atomisp/pci/atomisp_csi2_bridge.c
++++ b/drivers/staging/media/atomisp/pci/atomisp_csi2_bridge.c
+@@ -74,6 +74,17 @@ static struct gmin_cfg_var lenovo_ideapad_miix_310_vars[] = {
+ 	{}
+ };
+ 
++static struct gmin_cfg_var lenovo_yogabook_x91_vars[] = {
++	/* The vendor driver and sensor modes use two CSI data lanes. */
++	{ "OVTI2740:00", "CsiLanes", "2" },
++	/* The vendor 1932x1092 mode uses a 576 Mbps two-lane link. */
++	{ "OVTI2740:00", "CsiLinkFreq", "288000000" },
++	/* Crop the vendor mode's 1932x1092 transport frame to 1920x1080. */
++	{ "OVTI2740:00", "CsiPaddingWidth", "12" },
++	{ "OVTI2740:00", "CsiPaddingHeight", "12" },
++	{}
++};
++
+ static struct gmin_cfg_var xiaomi_mipad2_vars[] = {
+ 	/* _DSM contains the wrong CsiPort for the front facing OV5693 sensor */
+ 	{ "INT33BE:00", "CsiPort", "0" },
+@@ -84,6 +95,14 @@ static struct gmin_cfg_var xiaomi_mipad2_vars[] = {
+ 
+ static const struct dmi_system_id gmin_cfg_dmi_overrides[] = {
+ 	{
++		/* Lenovo Yoga Book X91F/L */
++		.matches = {
++			DMI_MATCH(DMI_SYS_VENDOR, "LENOVO"),
++			DMI_MATCH(DMI_PRODUCT_NAME, "Lenovo YB1-X91"),
++		},
++		.driver_data = lenovo_yogabook_x91_vars,
++	},
++	{
+ 		/* Lenovo Ideapad Miix 310 */
+ 		.matches = {
+ 			DMI_MATCH(DMI_SYS_VENDOR, "LENOVO"),
+@@ -193,6 +212,49 @@ out_use_default:
+ 	return default_val;
+ }
+ 
++bool atomisp_csi2_get_sensor_padding(struct device *dev, u32 *padding_w,
++				     u32 *padding_h)
++{
++	struct acpi_device *adev = ACPI_COMPANION(dev);
++	bool override = false;
++	char *str_val;
++	unsigned int val;
++
++	*padding_w = pad_w;
++	*padding_h = pad_h;
++
++	if (!adev)
++		return false;
++
++	str_val = gmin_cfg_get(adev, "CsiPaddingWidth");
++	if (str_val) {
++		if (!kstrtouint(str_val, 0, &val) && val <= 64 && !(val & 1)) {
++			*padding_w = val;
++			override = true;
++		} else {
++			acpi_handle_warn(adev->handle,
++					 "%s: Invalid CSI padding width %s\n",
++					 dev_name(dev), str_val);
++		}
++		kfree(str_val);
++	}
++
++	str_val = gmin_cfg_get(adev, "CsiPaddingHeight");
++	if (str_val) {
++		if (!kstrtouint(str_val, 0, &val) && val <= 64 && !(val & 1)) {
++			*padding_h = val;
++			override = true;
++		} else {
++			acpi_handle_warn(adev->handle,
++					 "%s: Invalid CSI padding height %s\n",
++					 dev_name(dev), str_val);
++		}
++		kfree(str_val);
++	}
++
++	return override;
++}
++
+ static int atomisp_csi2_get_pmc_clk_nr_from_acpi_pr0(struct acpi_device *adev)
+ {
+ 	/* ACPI_PATH_SEGMENT_LENGTH is guaranteed to be big enough for name + 0 term. */
+@@ -360,6 +422,8 @@ static const struct acpi_device_id atomisp_sensor_configs[] = {
+ 	 * an i2c-client for the VCM, so it is disabled for now.
+ 	 */
+ 	ATOMISP_SENSOR_CONFIG("INT33BE", 2, false),	/* OV5693 */
++	ATOMISP_SENSOR_CONFIG("INT3477", 4, true),	/* OV8858 */
++	ATOMISP_SENSOR_CONFIG("OVTI2740", 2, false),	/* OV2740 */
+ 	{}
+ };
+ 
+@@ -367,6 +431,8 @@ static int atomisp_csi2_parse_sensor_fwnode(struct acpi_device *adev,
+ 					    struct ipu_sensor *sensor)
+ {
+ 	const struct acpi_device_id *id;
++	char *link_freq_str;
++	unsigned long long link_freq;
+ 	int ret, clock_num;
+ 	bool vcm = false;
+ 	int lanes = 1;
+@@ -406,6 +472,21 @@ static int atomisp_csi2_parse_sensor_fwnode(struct acpi_device *adev,
+ 		return -EINVAL;
+ 	}
+ 
++	link_freq_str = gmin_cfg_get(adev, "CsiLinkFreq");
++	if (link_freq_str) {
++		ret = kstrtoull(link_freq_str, 0, &link_freq);
++		kfree(link_freq_str);
++		if (ret || !link_freq) {
++			acpi_handle_err(adev->handle,
++					"%s: Invalid CSI link frequency\n",
++					dev_name(&adev->dev));
++			return ret ?: -EINVAL;
++		}
++
++		sensor->link_freqs[0] = link_freq;
++		sensor->nr_link_freqs = 1;
++	}
++
+ 	ret = atomisp_csi2_add_gpio_mappings(adev);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_internal.h b/drivers/staging/media/atomisp/pci/atomisp_internal.h
+--- a/drivers/staging/media/atomisp/pci/atomisp_internal.h
++++ b/drivers/staging/media/atomisp/pci/atomisp_internal.h
+@@ -116,6 +116,9 @@
+ struct atomisp_input_subdev {
+ 	enum atomisp_camera_port port;
+ 	u32 code; /* MEDIA_BUS_FMT_* */
++	u32 padding_w;
++	u32 padding_h;
++	bool padding_override;
+ 	bool binning_support;
+ 	bool crop_support;
+ 	bool sensor_on;
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_ioctl.c b/drivers/staging/media/atomisp/pci/atomisp_ioctl.c
+--- a/drivers/staging/media/atomisp/pci/atomisp_ioctl.c
++++ b/drivers/staging/media/atomisp/pci/atomisp_ioctl.c
+@@ -537,6 +537,7 @@ static int atomisp_enum_framesizes(struct file *file, void *priv,
+ 		.which = V4L2_SUBDEV_FORMAT_ACTIVE,
+ 		.code = input->code,
+ 	};
++	u32 padding_w, padding_h;
+ 	const struct atomisp_format_bridge *format;
+ 	struct v4l2_subdev_state *act_sd_state;
+ 	int ret;
+@@ -558,14 +559,17 @@ static int atomisp_enum_framesizes(struct file *file, void *priv,
+ 	if (ret)
+ 		return ret;
+ 
++	padding_w = input->padding_override ? input->padding_w : pad_w;
++	padding_h = input->padding_override ? input->padding_h : pad_h;
++
+ 	if (format->sh_fmt == IA_CSS_FRAME_FORMAT_RAW) {
+-		pad_w = 0;
+-		pad_h = 0;
++		padding_w = 0;
++		padding_h = 0;
+ 	}
+ 
+ 	fsize->type = V4L2_FRMSIZE_TYPE_DISCRETE;
+-	fsize->discrete.width = fse.max_width - pad_w;
+-	fsize->discrete.height = fse.max_height - pad_h;
++	fsize->discrete.width = fse.max_width - padding_w;
++	fsize->discrete.height = fse.max_height - padding_h;
+ 
+ 	return 0;
+ }
+diff --git a/drivers/staging/media/atomisp/pci/atomisp_v4l2.c b/drivers/staging/media/atomisp/pci/atomisp_v4l2.c
+--- a/drivers/staging/media/atomisp/pci/atomisp_v4l2.c
++++ b/drivers/staging/media/atomisp/pci/atomisp_v4l2.c
+@@ -24,6 +24,7 @@
+ 
+ #include "atomisp_cmd.h"
+ #include "atomisp_common.h"
++#include "atomisp_csi2.h"
+ #include "atomisp_fops.h"
+ #include "atomisp_ioctl.h"
+ #include "atomisp_internal.h"
+@@ -888,6 +889,15 @@ static void atomisp_init_sensor(struct atomisp_input_subdev *input)
+ 	struct v4l2_subdev_state *try_sd_state, *act_sd_state;
+ 	int i, err;
+ 
++	input->padding_override =
++		atomisp_csi2_get_sensor_padding(input->sensor->dev,
++						&input->padding_w,
++						&input->padding_h);
++	if (input->padding_override)
++		dev_info(input->sensor->dev,
++			 "using ISP input padding %ux%u\n",
++			 input->padding_w, input->padding_h);
++
+ 	/*
+ 	 * FIXME: Drivers are not supposed to use __v4l2_subdev_state_alloc()
+ 	 * but atomisp needs this for try_fmt on its /dev/video# node since
+

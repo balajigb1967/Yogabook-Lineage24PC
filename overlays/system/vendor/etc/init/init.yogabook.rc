@@ -1,0 +1,39 @@
+# Lenovo Yoga Book Hardware Bringup & Auto-ADB Init Config
+
+on post-fs-data
+    mkdir /data/misc/adb 0750 system shell
+    copy /vendor/etc/adb_keys /data/misc/adb/adb_keys
+    chown system shell /data/misc/adb/adb_keys
+    chmod 0640 /data/misc/adb/adb_keys
+    setprop persist.sys.usb.config adb
+    setprop service.adb.tcp.port 5555
+
+service yogabook_halo /vendor/bin/sh /vendor/bin/halo-keyboard-start.sh
+    class late_start
+    user root
+    group root input
+    seclabel u:r:init:s0
+
+service yogabook_fixes /vendor/bin/sh /vendor/bin/yogabook-fixes.sh
+    class late_start
+    user root
+    group root system
+    oneshot
+    disabled
+    seclabel u:r:init:s0
+
+service yogabook_erase_emmc /vendor/bin/sh /vendor/bin/yogabook-erase-emmc.sh --confirm
+    class late_start
+    user root
+    group root system
+    oneshot
+    disabled
+    seclabel u:r:init:s0
+
+on property:sys.boot_completed=1
+    start yogabook_halo
+    start yogabook_fixes
+
+on property:ro.boot.pc.live=1 && property:debug.yogabook.erase_emmc=CONFIRM_ERASE_EMMC
+    start yogabook_erase_emmc
+    setprop debug.yogabook.erase_emmc started

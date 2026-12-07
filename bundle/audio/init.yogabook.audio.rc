@@ -1,0 +1,2 @@
+on post-fs-data
+    exec u:r:init:s0 -- /system/bin/logwrapper /system/bin/sh /vendor/bin/yogabook_audio_init.sh

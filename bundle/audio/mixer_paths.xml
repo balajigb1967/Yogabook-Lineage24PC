@@ -1,0 +1,115 @@
+<mixer>
+  <!-- Initial common mixer settings for Yoga Book (Intel SST + RT5677) -->
+  <ctl name="media0_in Volume 0 Switch" value="1" />
+  <ctl name="media0_in Volume 0 Volume" value="0 0" />
+  <ctl name="media0_in Gain 0 Switch" value="1" />
+  <ctl name="media0_in Gain 0 Volume" value="0 0" />
+  <ctl name="media1_in Gain 0 Switch" value="1" />
+  <ctl name="media1_in Gain 0 Volume" value="0 0" />
+  <ctl name="media3_in Gain 0 Switch" value="1" />
+  <ctl name="media3_in Gain 0 Volume" value="0 0" />
+  <ctl name="media0_out mix 0 media0_in Switch" value="1" />
+  <ctl name="media0_out mix 0 media1_in Switch" value="1" />
+  <ctl name="media0_out mix 0 media3_in Switch" value="1" />
+  <ctl name="pcm0_in Gain 0 Switch" value="1" />
+  <ctl name="pcm0_in Gain 0 Volume" value="0 0" />
+  <ctl name="codec_out0 mix 0 pcm0_in Switch" value="1" />
+  <ctl name="codec_out0 Gain 0 Switch" value="1" />
+  <ctl name="codec_out0 Gain 0 Volume" value="0 0" />
+  <ctl name="DAC1 Playback Volume" value="127 127" />
+  <ctl name="DAC1 MIXL DAC1 Switch" value="1" />
+  <ctl name="DAC1 MIXR DAC1 Switch" value="1" />
+  <ctl name="Stereo DAC MIXL DAC1 L Switch" value="1" />
+  <ctl name="Stereo DAC MIXR DAC1 R Switch" value="1" />
+  <ctl name="OUT1 Playback Switch" value="1" />
+  <ctl name="OUT2 Playback Switch" value="1" />
+  <ctl name="Speaker Switch" value="1" />
+  <ctl name="Headphone Switch" value="0" />
+  <ctl name="Int Mic Switch" value="1" />
+  <ctl name="Headset Mic Switch" value="0" />
+  <ctl name="Stereo1 DMIC Mux" value="DMIC1" />
+  <ctl name="Stereo1 ADC1 Mux" value="ADC1/2" />
+  <ctl name="Stereo1 ADC2 Mux" value="DMIC" />
+  <ctl name="Sto1 ADC MIXL ADC1 Switch" value="0" />
+  <ctl name="Sto1 ADC MIXR ADC1 Switch" value="0" />
+  <ctl name="Sto1 ADC MIXL ADC2 Switch" value="1" />
+  <ctl name="Sto1 ADC MIXR ADC2 Switch" value="1" />
+  <ctl name="STO1 ADC Boost Volume" value="2 2" />
+  <ctl name="ADC1 Capture Switch" value="1 1" />
+  <ctl name="ADC1 Capture Volume" value="45 45" />
+  <ctl name="codec_in0 Gain 0 Switch" value="1" />
+  <ctl name="codec_in0 Gain 0 Volume" value="0 0" />
+  <ctl name="pcm1_out mix 0 codec_in0 Switch" value="1" />
+  <ctl name="pcm1_out Gain 0 Switch" value="1" />
+  <ctl name="pcm1_out Gain 0 Volume" value="0 0" />
+
+  <!-- Output paths -->
+  <path name="speaker">
+    <ctl name="Speaker Switch" value="1" />
+    <ctl name="Headphone Switch" value="0" />
+    <ctl name="OUT1 Playback Switch" value="1" />
+    <ctl name="OUT2 Playback Switch" value="1" />
+    <ctl name="DAC1 Playback Volume" value="127 127" />
+    <ctl name="media0_in Gain 0 Volume" value="0 0" />
+    <ctl name="media0_in Gain 0 Switch" value="1" />
+    <ctl name="media0_in Volume 0 Volume" value="0 0" />
+    <ctl name="media0_in Volume 0 Switch" value="1" />
+    <ctl name="media1_in Gain 0 Volume" value="0 0" />
+    <ctl name="media1_in Gain 0 Switch" value="1" />
+    <ctl name="pcm0_in Gain 0 Volume" value="0 0" />
+    <ctl name="pcm0_in Gain 0 Switch" value="1" />
+    <ctl name="codec_out0 mix 0 pcm0_in Switch" value="1" />
+    <ctl name="codec_out0 Gain 0 Volume" value="0 0" />
+    <ctl name="codec_out0 Gain 0 Switch" value="1" />
+  </path>
+
+  <path name="headphone">
+    <ctl name="Headphone Switch" value="1" />
+    <ctl name="Speaker Switch" value="0" />
+    <ctl name="OUT1 Playback Switch" value="1" />
+    <ctl name="OUT2 Playback Switch" value="1" />
+    <ctl name="DAC1 Playback Volume" value="127 127" />
+    <ctl name="media0_in Gain 0 Volume" value="0 0" />
+    <ctl name="media0_in Gain 0 Switch" value="1" />
+    <ctl name="media0_in Volume 0 Volume" value="0 0" />
+    <ctl name="media0_in Volume 0 Switch" value="1" />
+    <ctl name="media1_in Gain 0 Volume" value="0 0" />
+    <ctl name="media1_in Gain 0 Switch" value="1" />
+    <ctl name="pcm0_in Gain 0 Volume" value="0 0" />
+    <ctl name="pcm0_in Gain 0 Switch" value="1" />
+    <ctl name="codec_out0 mix 0 pcm0_in Switch" value="1" />
+    <ctl name="codec_out0 Gain 0 Volume" value="0 0" />
+    <ctl name="codec_out0 Gain 0 Switch" value="1" />
+  </path>
+
+  <!-- Input paths -->
+  <path name="main-mic">
+    <ctl name="Int Mic Switch" value="1" />
+    <ctl name="Headset Mic Switch" value="0" />
+    <ctl name="Stereo1 DMIC Mux" value="DMIC1" />
+    <ctl name="Stereo1 ADC2 Mux" value="DMIC" />
+    <ctl name="Sto1 ADC MIXL ADC2 Switch" value="1" />
+    <ctl name="Sto1 ADC MIXR ADC2 Switch" value="1" />
+    <ctl name="STO1 ADC Boost Volume" value="2 2" />
+    <ctl name="ADC1 Capture Switch" value="1 1" />
+    <ctl name="ADC1 Capture Volume" value="45 45" />
+    <ctl name="codec_in0 Gain 0 Volume" value="0 0" />
+    <ctl name="codec_in0 Gain 0 Switch" value="1" />
+    <ctl name="pcm1_out mix 0 codec_in0 Switch" value="1" />
+    <ctl name="pcm1_out Gain 0 Volume" value="0 0" />
+    <ctl name="pcm1_out Gain 0 Switch" value="1" />
+  </path>
+
+  <path name="headset-mic">
+    <ctl name="Headset Mic Switch" value="1" />
+    <ctl name="Int Mic Switch" value="0" />
+    <ctl name="Stereo1 ADC1 Mux" value="ADC1/2" />
+    <ctl name="Sto1 ADC MIXL ADC1 Switch" value="1" />
+    <ctl name="Sto1 ADC MIXR ADC1 Switch" value="1" />
+    <ctl name="codec_in0 Gain 0 Volume" value="0 0" />
+    <ctl name="codec_in0 Gain 0 Switch" value="1" />
+    <ctl name="pcm1_out mix 0 codec_in0 Switch" value="1" />
+    <ctl name="pcm1_out Gain 0 Volume" value="0 0" />
+    <ctl name="pcm1_out Gain 0 Switch" value="1" />
+  </path>
+</mixer>

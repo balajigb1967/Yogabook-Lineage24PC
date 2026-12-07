@@ -1,0 +1,106 @@
+name: Build Yoga Book LineageOS 24 PC ISO
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      base_iso_url:
+        description: "Optional direct URL to base lineage-pc-gapps-*.iso (defaults to latest on SourceForge capivaos)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Maximize free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h /
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ISO build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            p7zip-full xorriso mtools e2fsprogs grub-pc-bin xz-utils curl cpio gzip python3
+
+      - name: Fetch latest base LineageOS PC GApps ISO
+        env:
+          INPUT_URL: ${{ github.event.inputs.base_iso_url }}
+        run: |
+          mkdir -p work
+          ISO_URL="$INPUT_URL"
+          if [ -z "$ISO_URL" ]; then
+            ISO_URL="$(curl -sL "https://sourceforge.net/projects/capivaos/rss?limit=50" \
+              | grep -oE 'https://sourceforge\.net/projects/capivaos/files/[^"<]+lineage-pc-gapps-[^"<]+\.iso/download' \
+              | head -n 1 || true)"
+          fi
+          echo "Resolved BASE_ISO URL: $ISO_URL"
+          test -n "$ISO_URL"
+          curl -fL --retry 3 --retry-delay 5 -o work/lineage-pc-gapps-base.iso "$ISO_URL"
+          ls -lh work/lineage-pc-gapps-base.iso
+
+      - name: Build Yoga Book LineageOS 24 PC ISO
+        run: |
+          BASE_ISO="$PWD/work/lineage-pc-gapps-base.iso" \
+          REMOVE_BASE_ISO=1 \
+          bash ./build_yogabook_pc_iso.sh
+
+      - name: Prepare GitHub Release assets
+        run: |
+          rm -rf work/iso_root work/initrd_build work/mods_618 work/modules_* work/system.img
+          ISO="out/lineage-pc-24.0-yogabook-gapps.iso"
+          SIZE=$(stat -c%s "$ISO")
+          echo "Built ISO size: $SIZE bytes"
+          mkdir -p dist
+          cp "$ISO.sha256" dist/
+          sed -i 's| .*|  lineage-pc-24.0-yogabook-gapps.iso|' dist/lineage-pc-24.0-yogabook-gapps.iso.sha256
+          if [ "$SIZE" -le 2000000000 ]; then
+            mv "$ISO" dist/
+            echo "UPLOAD_MODE=single" >> "$GITHUB_ENV"
+          else
+            # GitHub Releases enforces a 2 GiB per-asset limit; split into 1900 MiB chunks
+            split -b 1900m -d -a 2 "$ISO" dist/lineage-pc-24.0-yogabook-gapps.iso.part.
+            rm -f "$ISO"
+            (cd dist && sha256sum lineage-pc-24.0-yogabook-gapps.iso.part.* > SHA256SUMS.parts)
+            echo "UPLOAD_MODE=split" >> "$GITHUB_ENV"
+          fi
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="iso-build-${{ github.run_number }}"
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          TITLE="Yoga Book LineageOS 24 PC ISO ($TAG)"
+          NOTES_FILE="$(mktemp)"
+          {
+            echo "Automated Yoga Book (YB1-X91L / X90F / X91F) LineageOS 24.0 (Android 17) PC ISO built from \`${{ github.sha }}\`."
+            echo ""
+            echo "### Reassemble & Verify ISO"
+            echo '```bash'
+            if [ "$UPLOAD_MODE" = "split" ]; then
+              echo 'sha256sum -c SHA256SUMS.parts'
+              echo 'cat lineage-pc-24.0-yogabook-gapps.iso.part.* > lineage-pc-24.0-yogabook-gapps.iso'
+            fi
+            echo 'sha256sum -c lineage-pc-24.0-yogabook-gapps.iso.sha256'
+            echo '```'
+          } > "$NOTES_FILE"
+          gh release create "$TAG" dist/* \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE" \
+            --latest
+          rm -f "$NOTES_FILE"

@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Balaji <balaji@yogabook>
+Date: Wed, 11 Nov 2026 16:00:00 +0530
+Subject: [PATCH] media: ipu-bridge: Add OVTI2740, INT3477, and per-sensor link_freqs override
+
+Add ACPI HID entries for the Lenovo Yoga Book YB1-X91 front OV2740
+("OVTI2740") and rear OV8858 ("INT3477") camera sensors, and allow
+bridge drivers (such as atomisp_csi2_bridge) to override the sensor
+link-frequency table on a per-sensor basis.
+
+Backported from Yoga-Book-Linux-Kernel.
+---
+ drivers/media/pci/intel/ipu-bridge.c | 19 +++++++++++++++----
+ include/media/ipu-bridge.h           |  2 ++
+ 2 files changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/media/pci/intel/ipu-bridge.c b/drivers/media/pci/intel/ipu-bridge.c
+--- a/drivers/media/pci/intel/ipu-bridge.c
++++ b/drivers/media/pci/intel/ipu-bridge.c
+@@ -63,6 +63,8 @@ static const struct ipu_sensor_config ipu_supported_sensors[] = {
+ 	IPU_SENSOR_CONFIG("INT33F0", 1, 384000000),
+ 	/* Omnivision OV2740 */
+ 	IPU_SENSOR_CONFIG("INT3474", 1, 180000000),
++	/* Omnivision OV8858 */
++	IPU_SENSOR_CONFIG("INT3477", 1, 360000000),
+ 	/* Omnivision OV5670 */
+ 	IPU_SENSOR_CONFIG("INT3479", 1, 422400000),
+ 	/* Omnivision OV8865 */
+@@ -89,6 +91,8 @@ static const struct ipu_sensor_config ipu_supported_sensors[] = {
+ 	IPU_SENSOR_CONFIG("OVTIDB10", 1, 560000000),
+ 	/* Omnivision OV2680 */
+ 	IPU_SENSOR_CONFIG("OVTI2680", 1, 331200000),
++	/* Omnivision OV2740 */
++	IPU_SENSOR_CONFIG("OVTI2740", 1, 360000000),
+ 	/* Omnivision OV8856 */
+ 	IPU_SENSOR_CONFIG("OVTI8856", 3, 180000000, 360000000, 720000000),
+ 	/* Toshiba T4KA3 */
+@@ -397,11 +401,16 @@ static void ipu_bridge_create_fwnode_properties(
+ 					sensor->prop_names.remote_endpoint,
+ 					sensor->local_ref);
+ 
+-	if (cfg->nr_link_freqs > 0)
++	if (sensor->nr_link_freqs > 0)
+ 		sensor->ep_properties[3] = PROPERTY_ENTRY_U64_ARRAY_LEN(
+ 			sensor->prop_names.link_frequencies,
+-			cfg->link_freqs,
+-			cfg->nr_link_freqs);
++			sensor->link_freqs,
++			sensor->nr_link_freqs);
++	else if (cfg->nr_link_freqs > 0)
++		sensor->ep_properties[3] = PROPERTY_ENTRY_U64_ARRAY_LEN(
++			sensor->prop_names.link_frequencies,
++			cfg->link_freqs,
++			cfg->nr_link_freqs);
+ 
+ 	sensor->ipu_properties[0] = PROPERTY_ENTRY_U32_ARRAY_LEN(
+ 					sensor->prop_names.data_lanes,
+diff --git a/include/media/ipu-bridge.h b/include/media/ipu-bridge.h
+--- a/include/media/ipu-bridge.h
++++ b/include/media/ipu-bridge.h
+@@ -135,6 +135,8 @@ struct ipu_sensor {
+ 
+ 	u8 link;
+ 	u8 lanes;
++	u8 nr_link_freqs;
++	u64 link_freqs[MAX_NUM_LINK_FREQS];
+ 	u32 mclkspeed;
+ 	u32 rotation;
+ 	enum v4l2_fwnode_orientation orientation;
