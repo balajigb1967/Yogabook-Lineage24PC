@@ -4,3 +4,6 @@ service vendor.radio-xmm7260 /vendor/bin/hw/android.hardware.radio-service.xmm72
     group radio inet misc system log readproc wakelock net_admin
     capabilities BLOCK_SUSPEND NET_ADMIN NET_RAW
     seclabel u:r:init:s0
+    # Start after pc-modemd has opened the MBIM channel
+    on post-fs
+        start vendor.radio-xmm7260
