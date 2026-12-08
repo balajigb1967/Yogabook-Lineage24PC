@@ -54,7 +54,7 @@ docker run --rm --privileged -v /dev:/dev -v "$ISO_ROOT:/src:ro" -v "$REFIND_SRC
   grep -v 'volume \"LINEAGE_PC\"' /refind.conf > /mnt/u1/EFI/BOOT/refind.conf
   cp -r /src/boot /mnt/u1/
   mkdir -p /mnt/u1/lineage
-  cp /src/lineage/kernel /src/lineage/kernel-6.18 /src/lineage/kernel-pc-stock /src/lineage/initrd.img /src/lineage/refind_linux.conf /mnt/u1/lineage/
+  cp /src/lineage/kernel /src/lineage/initrd.img /src/lineage/refind_linux.conf /mnt/u1/lineage/
   ls -lh /mnt/u1/EFI/BOOT/BOOTX64.EFI /mnt/u1/lineage/
 
   echo '[5/5] Copying system.img and full live payload to ${DEV}2 (ext4)...'

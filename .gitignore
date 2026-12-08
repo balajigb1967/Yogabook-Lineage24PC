@@ -5,9 +5,7 @@ out/*.img
 
 work/iso_root/
 work/initrd_build/
-work/mods_618/
 work/mods_74_install/
-work/modules_618_flat/
 work/modules_74_flat/
 work/modules_flat/
 work/battery-touchpad-props-orig/
@@ -15,6 +13,8 @@ work/ota_stage/
 work/ota_patch.tar.gz
 work/small/
 work/lineage-pc-gapps-*.iso
+work/lineage-pc-gapps-*.iso.aria2
+work/base.sha256
 work/system.img
 work/system.erofs.img
 work/mods-*.img

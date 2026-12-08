@@ -32,22 +32,63 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            p7zip-full xorriso mtools e2fsprogs grub-pc-bin xz-utils curl cpio gzip python3
+            p7zip-full xorriso mtools e2fsprogs grub-pc-bin xz-utils curl aria2 cpio gzip python3
 
-      - name: Fetch latest base LineageOS PC GApps ISO
+      - name: Fetch latest base LineageOS PC GApps ISO (fast mirror)
         env:
           INPUT_URL: ${{ github.event.inputs.base_iso_url }}
         run: |
           mkdir -p work
           ISO_URL="$INPUT_URL"
           if [ -z "$ISO_URL" ]; then
-            ISO_URL="$(curl -sL "https://sourceforge.net/projects/capivaos/rss?limit=50" \
-              | grep -oE 'https://sourceforge\.net/projects/capivaos/files/[^"<]+lineage-pc-gapps-[^"<]+\.iso/download' \
+            ISO_URL="$(curl -sL "https://sourceforge.net/projects/capivaos/rss?path=/android-17&limit=20" \
+              | grep -oE 'https://sourceforge\.net/projects/capivaos/files/android-17/lineage-pc-gapps-[^"<]+\.iso/download' \
               | head -n 1 || true)"
           fi
           echo "Resolved BASE_ISO URL: $ISO_URL"
           test -n "$ISO_URL"
-          curl -fL --retry 3 --retry-delay 5 -o work/lineage-pc-gapps-base.iso "$ISO_URL"
+
+          # Pick fastest working mirror for SourceForge URLs, then pull with 16-connection aria2c
+          DL_URL="$ISO_URL"
+          if [[ "$ISO_URL" == *"sourceforge.net/"*"/download"* ]]; then
+            BASE_SF="${ISO_URL%%\?*}"
+            BEST_SPEED=0
+            BEST_URL=""
+            for m in cfhcable gigenet phoenixnap versaweb pilotfiber netactuate master ""; do
+              PROBE_URL="$BASE_SF${m:+?use_mirror=$m}"
+              META="$(curl -sIL -o /dev/null -w '%{http_code} %{url_effective}' --max-time 8 "$PROBE_URL" || true)"
+              CODE="${META%% *}"
+              CAND="${META#* }"
+              [ "$CODE" = "200" ] && [ -n "$CAND" ] || continue
+              PROBE_DL="$(curl -sL -r 0-2097151 -o /dev/null -w '%{http_code} %{speed_download}' --max-time 6 "$CAND" 2>/dev/null || echo '000 0')"
+              DL_CODE="${PROBE_DL%% *}"
+              SPD="${PROBE_DL#* }"
+              [ "$DL_CODE" = "200" ] || [ "$DL_CODE" = "206" ] || continue
+              SPD_INT="${SPD%.*}"
+              echo "Mirror '${m:-auto}': ${SPD_INT:-0} B/s -> ${CAND%%\?*}"
+              if [ "${SPD_INT:-0}" -gt "$BEST_SPEED" ]; then
+                BEST_SPEED="$SPD_INT"
+                BEST_URL="$CAND"
+              fi
+            done
+            if [ -n "$BEST_URL" ]; then
+              DL_URL="$BEST_URL"
+            fi
+          fi
+
+          echo "Downloading from fast mirror: ${DL_URL%%\?*}"
+          aria2c -x 16 -s 16 -k 4M --file-allocation=none --retry-wait=3 --max-tries=5 \
+            --console-log-level=warn --summary-interval=15 \
+            -d work -o lineage-pc-gapps-base.iso "$DL_URL" \
+            || curl -fL --retry 3 --retry-delay 5 -o work/lineage-pc-gapps-base.iso "$ISO_URL"
+
+          if [[ "$ISO_URL" == *"sourceforge.net/"*"/download"* ]]; then
+            SHA_URL="${ISO_URL%/download}.sha256/download"
+            if curl -fsL --max-time 15 -o work/base.sha256 "$SHA_URL" && grep -qE '^[0-9a-f]{64}' work/base.sha256; then
+              EXPECTED="$(awk '{print $1; exit}' work/base.sha256)"
+              echo "$EXPECTED  work/lineage-pc-gapps-base.iso" | sha256sum -c -
+            fi
+          fi
           ls -lh work/lineage-pc-gapps-base.iso
 
       - name: Build Yoga Book LineageOS 24 PC ISO
@@ -58,7 +99,7 @@ jobs:
 
       - name: Prepare GitHub Release assets
         run: |
-          rm -rf work/iso_root work/initrd_build work/mods_618 work/modules_* work/system.img
+          rm -rf work/iso_root work/initrd_build work/modules_* work/system.img
           ISO="out/lineage-pc-24.0-yogabook-gapps.iso"
           SIZE=$(stat -c%s "$ISO")
           echo "Built ISO size: $SIZE bytes"

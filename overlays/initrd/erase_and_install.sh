@@ -108,8 +108,7 @@ cp -r "$EFI_SRC"/. /mnt/emmc_esp/EFI/BOOT/
 cp -f "$REFIND_EMMC" /mnt/emmc_esp/EFI/BOOT/refind.conf
 cp -f "$GRUB_EMMC" /mnt/emmc_esp/boot/grub/grub.cfg
 cp -f "$SRC_DIR/kernel" "$SRC_DIR/initrd.img" /mnt/emmc_esp/lineage/
-[ -f "$SRC_DIR/kernel-6.18" ] && cp -f "$SRC_DIR/kernel-6.18" /mnt/emmc_esp/lineage/
-[ -f "$SRC_DIR/kernel-pc-stock" ] && cp -f "$SRC_DIR/kernel-pc-stock" /mnt/emmc_esp/lineage/
+rm -f /mnt/emmc_esp/lineage/kernel-6.18 /mnt/emmc_esp/lineage/kernel-pc-stock
 cp -f "$REFIND_LINUX_EMMC" /mnt/emmc_esp/lineage/refind_linux.conf
 sync
 umount /mnt/emmc_esp
@@ -121,8 +120,7 @@ printf 'emmc\n' > /mnt/emmc_pc/lineage/install-emmc.id
 chmod 0444 /mnt/emmc_pc/lineage/install-emmc.id
 cp -f "$GRUB_EMMC" /mnt/emmc_pc/boot/grub/grub.cfg
 cp -f "$SRC_DIR/kernel" "$SRC_DIR/initrd.img" /mnt/emmc_pc/lineage/
-[ -f "$SRC_DIR/kernel-6.18" ] && cp -f "$SRC_DIR/kernel-6.18" /mnt/emmc_pc/lineage/
-[ -f "$SRC_DIR/kernel-pc-stock" ] && cp -f "$SRC_DIR/kernel-pc-stock" /mnt/emmc_pc/lineage/
+rm -f /mnt/emmc_pc/lineage/kernel-6.18 /mnt/emmc_pc/lineage/kernel-pc-stock
 cp -f "$REFIND_LINUX_EMMC" /mnt/emmc_pc/lineage/refind_linux.conf
 for extra in grubx64.efi shimx64.efi mmx64.efi ENROLL_THIS_KEY_IN_MOKMANAGER.der SECURE_BOOT.txt; do
     [ -f "$SRC_DIR/$extra" ] && cp -f "$SRC_DIR/$extra" /mnt/emmc_pc/lineage/

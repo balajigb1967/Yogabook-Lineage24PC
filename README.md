@@ -6,10 +6,8 @@ Built on top of upstream [`mateusseiboth/android_device_pc_x86_64`](https://gith
 
 ## Features & Hardware Support
 
-- **Multi-Kernel Boot (`rEFInd` + `GRUB` fallback):**
-  - Default **Linux 7.4** (`bundle/kernel/kernel-7.4`) + flattened modules (`modules_74_flat.tar.xz`)
-  - Secondary **Linux 6.18.21** (`bundle/kernel/kernel-6.18.21`) + flattened modules (`modules_618_flat.tar.xz`)
-  - Fallback stock **7.2** modules preserved inside `/vendor/lib/modules-7.2`
+- **Kernel (`rEFInd` + `GRUB` fallback, Linux `7.4.0-rc3`):**
+  - Single **Linux `7.4.0-rc3`** (`bundle/kernel/kernel-7.4`) + flattened modules (`modules_74_flat.tar.xz`) with KernelSU, Yoga Book hardware patches, and AtomISP camera support
 - **Camera (`AtomISP` `ov8858` + `wv517s` VCM & `ov2740`):**
   - Custom `libcamera_atomisp_shim.so` (`src/camera_atomisp_shim.c`) converting `YU12` to `MJPG` for `ExternalCameraProvider`
   - Hardware-first AE (`VBLANK` + `EXPOSURE` + `ANALOGUE_GAIN`), smooth Reinhard tone curve, temporal EMA + 3×3 bilateral denoiser, grey-world AWB, and `wv517s` contrast autofocus

@@ -2,13 +2,12 @@
 set -euo pipefail
 
 WS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BUNDLE="${BUNDLE:-$([ -d "$WS/bundle" ] && echo "$WS/bundle" || echo "/home/balaji/yogabook-lineage24/iso_patches_bundle")}"
-FW_SRC="${FW_SRC:-$([ -d "$BUNDLE/firmware/brcm" ] && echo "$BUNDLE/firmware/brcm" || echo "/home/balaji/yogabook-lineage24/firmware/brcm")}"
+BUNDLE="${BUNDLE:-$WS/bundle}"
+FW_SRC="${FW_SRC:-$BUNDLE/firmware/brcm}"
 
 WORK="$WS/work"
 ISO_ROOT="$WORK/iso_root"
 INITRD_DIR="$WORK/initrd_build"
-MOD_TMP_618="$WORK/mods_618"
 KERNEL_74="${KERNEL_74:-$([ -f "$WORK/kernel-7.4" ] && echo "$WORK/kernel-7.4" || echo "$BUNDLE/kernel/kernel-7.4")}"
 MOD_74_ROOT="$WORK/mods_74_install/lib/modules"
 
@@ -25,8 +24,6 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 [ -f "$BASE_ISO" ] || die "Base ISO missing: $BASE_ISO (pass BASE_ISO=/path/to/lineage-pc-gapps.iso)"
 [ -f "$KERNEL_74" ] || die "7.4 kernel missing: $KERNEL_74"
 [ -d "$MOD_74_ROOT" ] || [ -f "$BUNDLE/kernel/modules_74_flat.tar.xz" ] || die "7.4 modules missing"
-[ -f "$BUNDLE/kernel/kernel-6.18.21" ] || die "6.18.21 kernel missing"
-[ -f "$BUNDLE/kernel/modules-6.18.21-zenith-g23388552970f-dirty.tar.gz" ] || [ -f "$BUNDLE/kernel/modules_618_flat.tar.xz" ] || die "6.18.21 modules missing"
 [ -x "$WORK/bin/tinymix" ] || die "Static tinymix missing"
 [ -x "$WORK/bin/pc-init" ] || die "Static pc-init missing"
 
@@ -36,8 +33,8 @@ if [ -d "$MOD_74_ROOT" ]; then
 fi
 
 log "[1/7] Extracting base ISO ($BASE_ISO) into $ISO_ROOT"
-rm -rf "$ISO_ROOT" "$INITRD_DIR" "$MOD_TMP_618" "$WORK/system.img"
-mkdir -p "$ISO_ROOT" "$INITRD_DIR" "$MOD_TMP_618" "$WS/out"
+rm -rf "$ISO_ROOT" "$INITRD_DIR" "$WORK/system.img"
+mkdir -p "$ISO_ROOT" "$INITRD_DIR" "$WS/out"
 7z x "$BASE_ISO" -o"$ISO_ROOT" -y >/dev/null
 [ "${REMOVE_BASE_ISO:-0}" = "1" ] && rm -f "$BASE_ISO"
 rm -rf "$ISO_ROOT/[BOOT]"
@@ -321,22 +318,13 @@ print(f"{dst.name}: {len(kept)}/{len(all_kos)} flattened .ko modules, {len(exist
 PYEOF
 }
 
-log "[2/7] Preparing flattened 7.4 and 6.18.21 module trees"
+log "[2/7] Preparing flattened 7.4.0-rc3 module tree"
 if [ -n "$MOD_74_SRC" ] && [ -f "$MOD_74_SRC/modules.dep" ]; then
     flatten_modules "$MOD_74_SRC" "$WORK/modules_74_flat" "snd_hdmi_lpe_audio,rfkill_gpio,rfkill-gpio" ""
 else
     rm -rf "$WORK/modules_74_flat"
     tar -xJf "$BUNDLE/kernel/modules_74_flat.tar.xz" -C "$WORK"
     echo "modules_74_flat: extracted pre-flattened archive ($(find "$WORK/modules_74_flat" -name '*.ko' | wc -l) .ko modules)"
-fi
-if [ -f "$BUNDLE/kernel/modules-6.18.21-zenith-g23388552970f-dirty.tar.gz" ]; then
-    tar -xzf "$BUNDLE/kernel/modules-6.18.21-zenith-g23388552970f-dirty.tar.gz" -C "$MOD_TMP_618"
-    flatten_modules "$MOD_TMP_618/6.18.21-zenith-g23388552970f-dirty" "$WORK/modules_618_flat" \
-        "snd_hdmi_lpe_audio,rfkill_gpio,rfkill-gpio" ""
-else
-    rm -rf "$WORK/modules_618_flat"
-    tar -xJf "$BUNDLE/kernel/modules_618_flat.tar.xz" -C "$WORK"
-    echo "modules_618_flat: extracted pre-flattened archive ($(find "$WORK/modules_618_flat" -name '*.ko' | wc -l) .ko modules)"
 fi
 
 install_brcm_fw() {
@@ -436,24 +424,23 @@ chmod 0755 ./emmc_install/erase_and_install.sh
 find . | cpio -o -H newc 2>/dev/null | gzip -9 > "$ISO_ROOT/lineage/initrd.img"
 ls -lh "$ISO_ROOT/lineage/initrd.img"
 
-log "[4/7] Expanding and patching lineage/system.img (7.4 + 6.18 + 7.2 modules, drivers, HALs, auto-ADB)"
+log "[4/7] Expanding and patching lineage/system.img (7.4.0-rc3 modules, drivers, HALs, auto-ADB)"
 SYS_IMG="$WORK/system.img"
 mv "$ISO_ROOT/lineage/system.img" "$SYS_IMG"
 
 MOD_74_MB=$(du -sm "$WORK/modules_74_flat" | awk '{print $1}')
-MOD_618_MB=$(du -sm "$WORK/modules_618_flat" | awk '{print $1}')
-GROW_MB=$((MOD_74_MB + MOD_618_MB + 384))
+GROW_MB=$((MOD_74_MB + 384))
 
 SYS_IS_EROFS=0
 rm -f "$WORK/system.erofs.img"
 if python3 -c "import sys; f=open(sys.argv[1],'rb'); f.seek(1024); sys.exit(0 if f.read(4)==b'\xe2\xe1\xf5\xe0' else 1)" "$SYS_IMG"; then
     SYS_IS_EROFS=1
-    EXT4_SIZE_MB=$((MOD_74_MB + MOD_618_MB + 6400))
-    echo "Detected EROFS base system.img; converting to ${EXT4_SIZE_MB}M ext4 (7.4 modules: ${MOD_74_MB}M, 6.18 modules: ${MOD_618_MB}M)"
+    EXT4_SIZE_MB=$((MOD_74_MB + 6400))
+    echo "Detected EROFS base system.img; converting to ${EXT4_SIZE_MB}M ext4 (7.4 modules: ${MOD_74_MB}M)"
     mv "$SYS_IMG" "$WORK/system.erofs.img"
     truncate -s "${EXT4_SIZE_MB}M" "$SYS_IMG"
 else
-    echo "Growing system.img by ${GROW_MB}M (7.4 modules: ${MOD_74_MB}M, 6.18 modules: ${MOD_618_MB}M)"
+    echo "Growing system.img by ${GROW_MB}M (7.4 modules: ${MOD_74_MB}M)"
     truncate -s +"${GROW_MB}M" "$SYS_IMG"
     e2fsck -pf "$SYS_IMG" >/dev/null 2>&1 || true
     resize2fs "$SYS_IMG" >/dev/null
@@ -474,14 +461,19 @@ docker run --rm --privileged -v /dev:/dev \
     -v "$FW_SRC:/fwsrc:ro" \
     alpine sh -c '
     set -eu
-    apk add --no-cache e2fsprogs attr xz patchelf erofs-utils >/dev/null 2>&1
-    mkdir -p /mnt/sys
-    trap "sync; umount /mnt/sys 2>/dev/null || true" EXIT
+    apk add --no-cache e2fsprogs attr xz patchelf erofs-utils coreutils >/dev/null 2>&1
+    mkdir -p /mnt/sys /mnt/erofs
+    trap "sync; umount /mnt/erofs 2>/dev/null || true; umount /mnt/sys 2>/dev/null || true" EXIT
     if [ -f /work/system.erofs.img ]; then
         mke2fs -t ext4 -F -q -m 0 -b 4096 -i 16384 -I 256 /work/system.img
         mount -t ext4 -o loop,rw /work/system.img /mnt/sys
         echo "Extracting EROFS system.img into ext4 (preserving SELinux xattrs)..."
-        fsck.erofs --extract=/mnt/sys --force --overwrite --preserve --xattrs /work/system.erofs.img
+        if mount -t erofs -o loop,ro /work/system.erofs.img /mnt/erofs 2>/dev/null; then
+            cp -a --preserve=all /mnt/erofs/. /mnt/sys/
+            umount /mnt/erofs
+        else
+            fsck.erofs --extract=/mnt/sys --overwrite --preserve --xattrs /work/system.erofs.img
+        fi
         rm -f /work/system.erofs.img
     else
         mount -t ext4 -o loop,rw /work/system.img /mnt/sys
@@ -490,22 +482,15 @@ docker run --rm --privileged -v /dev:/dev \
     S=/mnt/sys/system
     V=$S/vendor
 
-    # 1. Preserve stock 7.2.15 modules as modules-7.2, install 7.4 as default modules, 6.18.21 as modules-6.18
-    echo "Installing multi-kernel module trees (7.4 default, 6.18, stock 7.2)..."
-    rm -rf "$V/lib/modules-7.2" "$V/lib/modules-6.18"
-    if [ -d "$V/lib/modules" ]; then
-        mv "$V/lib/modules" "$V/lib/modules-7.2"
-    fi
-    mkdir -p "$V/lib/modules" "$V/lib/modules-6.18"
+    # 1. Replace stock kernel modules cleanly with 7.4.0-rc3 modules only
+    echo "Installing 7.4.0-rc3 kernel module tree..."
+    rm -rf "$V/lib/modules" "$V/lib/modules-7.2" "$V/lib/modules-6.18"
+    mkdir -p "$V/lib/modules"
     cp -a /work/modules_74_flat/. "$V/lib/modules/"
-    cp -a /work/modules_618_flat/. "$V/lib/modules-6.18/"
-    for mdir in "$V/lib/modules" "$V/lib/modules-6.18" "$V/lib/modules-7.2"; do
-        [ -d "$mdir" ] || continue
-        chown -R 0:0 "$mdir"
-        chmod 0755 "$mdir"
-        chmod 0644 "$mdir"/*
-        find "$mdir" -exec setfattr -h -n security.selinux -v "u:object_r:vendor_file:s0" {} +
-    done
+    chown -R 0:0 "$V/lib/modules"
+    chmod 0755 "$V/lib/modules"
+    chmod 0644 "$V/lib/modules"/*
+    find "$V/lib/modules" -exec setfattr -h -n security.selinux -v "u:object_r:vendor_file:s0" {} +
 
     # 2. Install Yoga Book Wi-Fi, Bluetooth & SST Audio firmware (including space-named DMI NVRAM/symlinks)
     echo "Installing Yoga Book firmware..."
@@ -713,11 +698,10 @@ if [ "$SYS_IS_EROFS" = "1" ]; then
 fi
 mv "$SYS_IMG" "$ISO_ROOT/lineage/system.img"
 
-log "[5/7] Updating kernels (7.4 default + 6.18.21 + stock 7.2.15) and GRUB/rEFInd configs"
-cp -f "$ISO_ROOT/lineage/kernel" "$ISO_ROOT/lineage/kernel-pc-stock"
-cp -f "$BUNDLE/kernel/kernel-6.18.21" "$ISO_ROOT/lineage/kernel-6.18"
+log "[5/7] Updating kernel (7.4.0-rc3 only) and GRUB/rEFInd configs"
+rm -f "$ISO_ROOT/lineage/kernel-6.18" "$ISO_ROOT/lineage/kernel-pc-stock"
 cp -f "$KERNEL_74" "$ISO_ROOT/lineage/kernel"
-chmod 0644 "$ISO_ROOT/lineage/kernel" "$ISO_ROOT/lineage/kernel-6.18" "$ISO_ROOT/lineage/kernel-pc-stock"
+chmod 0644 "$ISO_ROOT/lineage/kernel"
 
 cp -f "$WS/overlays/boot/grub.cfg" "$ISO_ROOT/boot/grub/grub.cfg"
 cp -f "$WS/overlays/boot/loopback.cfg" "$ISO_ROOT/boot/grub/loopback.cfg"

@@ -45,7 +45,7 @@ docker run --rm --privileged -v /dev:/dev \
   grep -v '\''volume "LINEAGE_PC"'\'' /refind.conf > /mnt/p1/EFI/BOOT/refind.conf
   cp -r /src/boot /mnt/p1/
   mkdir -p /mnt/p1/lineage
-  cp /src/lineage/kernel /src/lineage/kernel-6.18 /src/lineage/kernel-pc-stock /src/lineage/initrd.img /src/lineage/refind_linux.conf /mnt/p1/lineage/
+  cp /src/lineage/kernel /src/lineage/initrd.img /src/lineage/refind_linux.conf /mnt/p1/lineage/
   sync
   df -h /mnt/p1
   umount /mnt/p1
