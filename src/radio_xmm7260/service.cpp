@@ -92,7 +92,7 @@ void run() {
             }
             auto reg = modem->queryRegisterState();
             if (reg.valid) {
-                if (lastReg != UINT32_MAX && reg.registerState != lastReg) {
+                if (lastReg == UINT32_MAX || reg.registerState != lastReg) {
                     halNetwork->notifyNetworkStateChanged();
                 }
                 lastReg = reg.registerState;
