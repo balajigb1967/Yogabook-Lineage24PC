@@ -22,11 +22,13 @@ flags = [
     "-include", f"{root}/compat_inc/android-base/macros.h",
     f"-I{root}/compat_inc", f"-I{gen_inc}",
     f"-I{root}/libminradio/include", f"-I{root}",
+    f"-I{root}/modem_daemon",
 ]
 srcs = (
     glob.glob(f"{gen_src}/**/*.cpp", recursive=True) +
     glob.glob(f"{root}/libminradio/**/*.cpp", recursive=True) +
     glob.glob(f"{root}/impl/*.cpp") +
+    glob.glob(f"{root}/modem_daemon/*.cpp") +
     [f"{root}/service.cpp"]
 )
 jobs = []

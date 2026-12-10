@@ -1,0 +1,11 @@
+# The Surface Go 2's Type Cover touchpad, put back in touchpad mode when it is left as a mouse (#238,
+# pc-typecover.sh). Root: it rebinds the HID driver and reconnects the USB device through sysfs. The
+# script leaves at once on other PCs; oneshot, so init does not start it again.
+service pc-typecover /vendor/bin/pc-typecover.sh
+    user root
+    group root input
+    oneshot
+    disabled
+
+on boot
+    start pc-typecover

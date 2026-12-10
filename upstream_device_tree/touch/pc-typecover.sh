@@ -1,0 +1,89 @@
+#!/vendor/bin/sh
+# The touchpad of the Surface Go 2's Type Cover (pc-typecover.rc, from boot; other PCs leave at once).
+# A Windows touchpad starts in mouse mode, and hid-multitouch switches it to touchpad mode as it binds. The
+# Type Cover sometimes misses that request (asked too soon after it connects: linux-surface #305 and #1059)
+# and stays a plain mouse: a faster pointer, no tap or two-finger scroll, or a pointer that stops, until the
+# cover is detached and attached again (#238). In touchpad mode the cover's "Mouse" input sends no motion,
+# so motion on it means the request was lost. The first time, hid-multitouch binds the touchpad again,
+# which sends the request again (the keyboard stays); if that was not enough, the cover connects again, as
+# detaching it does. Two tries per attach (a fix that held for 5 minutes counts as done), then the script
+# waits for the next attach. While the cover is attached it sleeps in a read of that input.
+#   pc-typecover.sh [SYSFS] [DEV]   (default /sys and /dev/input)
+sysfs=${1:-/sys}
+input=${2:-/dev/input}
+# The vendor toolbox (dd, od, readlink, log), not the system one, which a vendor domain may not run.
+PATH=/vendor/bin:$PATH
+# Seconds after which a fix that held counts as done: the next loss gets both tries again.
+held=300
+
+read -r vendor 2>/dev/null < "$sysfs/class/dmi/id/sys_vendor"
+read -r product 2>/dev/null < "$sysfs/class/dmi/id/product_name"
+[ "$vendor:$product" = "Microsoft Corporation:Surface Go 2" ] || exit 0
+
+note() { log -t pc-typecover -p i "$*"; }
+
+# The event node (event15) of the Type Cover's mouse input, or nothing while the cover is detached.
+find_mouse_event() {
+    for name in "$sysfs"/class/input/event*/device/name; do
+        [ "$(cat "$name" 2>/dev/null)" = "Microsoft Surface Type Cover Mouse" ] || continue
+        event=${name%/device/name}
+        echo "${event##*/}"
+        return
+    done
+}
+
+# .../1-7/1-7:1.3/0003:045E:096F.0007/input/input15/event15: the HID device, then the USB device.
+hid_of() { path=$(readlink -f "$sysfs/class/input/$1") && echo "${path%/input/*}"; }
+usb_of() { path=${1%/*} && echo "${path%/*}"; }
+
+# Bus and device number: a new attach gets a new device number, a reconnect from here keeps it.
+attach_of() { echo "$(cat "$1/busnum" 2>/dev/null)-$(cat "$1/devnum" 2>/dev/null)"; }
+
+# Reads the node one event (24 bytes) at a time until one is relative motion (type 2, EV_REL): true then,
+# false when the node goes away (the cover was detached or rebound).
+wait_for_motion() {
+    while :; do
+        type=$(dd if="$1" bs=24 count=1 2>/dev/null | od -An -tu2 -j16 -N2)
+        type=$(echo $type)
+        [ -n "$type" ] || return 1
+        [ "$type" = 2 ] && return 0
+    done
+}
+
+rebind_touchpad() {
+    driver=$sysfs/bus/hid/drivers/hid-multitouch
+    echo "${1##*/}" > "$driver/unbind"
+    echo "${1##*/}" > "$driver/bind"
+}
+
+reconnect_cover() {
+    echo 0 > "$1/authorized"
+    sleep 1
+    echo 1 > "$1/authorized"
+}
+
+attach=
+fixes=0
+fixed_at=0
+while :; do
+    event=$(find_mouse_event)
+    [ -n "$event" ] || { sleep 3; continue; }
+    hid=$(hid_of "$event")
+    usb=$(usb_of "$hid")
+    current=$(attach_of "$usb")
+    [ "$current" = "$attach" ] || { attach=$current; fixes=0; }
+    [ $(($(date +%s) - fixed_at)) -lt "$held" ] || fixes=0
+    [ "$fixes" -lt 2 ] || { sleep 5; continue; }
+    wait_for_motion "$input/$event" || continue
+    now=$(date +%s)
+    [ $((now - fixed_at)) -lt "$held" ] || fixes=0
+    fixes=$((fixes + 1))
+    fixed_at=$now
+    case $fixes in
+        1) note "touchpad in mouse mode ($hid): hid-multitouch binds it again"
+           rebind_touchpad "$hid" ;;
+        2) note "touchpad still in mouse mode: the Type Cover connects again ($usb)"
+           reconnect_cover "$usb" ;;
+    esac
+    sleep 3
+done

@@ -7,3 +7,11 @@ service vendor.radio-xmm7260 /vendor/bin/hw/android.hardware.radio-service.xmm72
     # Start after pc-modemd has opened the MBIM channel
     on post-fs
         start vendor.radio-xmm7260
+
+# Start pc-modemd after radio HAL has SIM loaded and network registered
+on property:gsm.sim.state=LOADED && property:init.svc.vendor.radio-xmm7260=running
+    start pc-modemd
+
+# Configure routes after pc-modemd connects
+on property:vendor.pc.modem.state=connected
+    exec - root root -- /system/bin/sh /vendor/bin/pc-modem-route.sh wwan0 100.83.196.1

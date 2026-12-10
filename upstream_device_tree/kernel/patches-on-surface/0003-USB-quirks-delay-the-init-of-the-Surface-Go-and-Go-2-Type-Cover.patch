@@ -1,0 +1,27 @@
+From: LineageOS for PCs (issue #238)
+Subject: [PATCH] USB: quirks: delay the init of the Surface Go and Go 2 Type Cover
+
+The touchpad of the Surface Go and Go 2 Type Cover (045e:096f) sometimes stays in
+mouse mode: hid-multitouch's request for touchpad mode is lost while the cover is
+still setting up. The pointer is then faster and has no tap or two-finger scroll,
+or stops, until the cover is detached and attached again (linux-surface #305,
+issue #238 on a Surface Go 2).
+
+linux-surface gives the Surface Go 3 Type Cover (045e:09b5) USB_QUIRK_DELAY_INIT
+for the same failure (linux-surface #1059) and named the Go 2 cover as a likely
+candidate. Give it to 045e:096f too. touch/pc-typecover.sh puts the touchpad back
+in touchpad mode when the quirk is not enough.
+
+---
+--- a/drivers/usb/core/quirks.c
++++ b/drivers/usb/core/quirks.c
+@@ -232,6 +232,9 @@
+ 	/* Microsoft Surface Dock Ethernet (RTL8153 GigE) */
+ 	{ USB_DEVICE(0x045e, 0x07c6), .driver_info = USB_QUIRK_NO_LPM },
+ 
++	/* Microsoft Surface Go and Go 2 Type-Cover */
++	{ USB_DEVICE(0x045e, 0x096f), .driver_info = USB_QUIRK_DELAY_INIT },
++
+ 	/* Microsoft Surface Go 3 Type-Cover */
+ 	{ USB_DEVICE(0x045e, 0x09b5), .driver_info = USB_QUIRK_DELAY_INIT },
+ 
